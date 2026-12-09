@@ -127,7 +127,11 @@ expect 0 run --dry-run --count 1
 grep -q -- "--- would run: claude -p --permission-mode plan" "$OUT"
 
 if [ "${EVENTWAKE_INTEROP:-}" = "1" ]; then
-  git clone -q --depth 1 https://github.com/t128n/github-events-mcp "$WORK/gem"
+  git clone -q --depth 1 https://github.com/t128n/github-events-mcp "$WORK/gem" || {
+    echo "check.sh: interop target t128n/github-events-mcp cannot be cloned (it returned HTTP 404 on 2026-12-09)." >&2
+    echo "check.sh: everything above this line passed; only the optional interop step is unavailable." >&2
+    exit 1
+  }
   IPORT="$(free_port)"
   node --experimental-transform-types scripts/interop/github-events-mcp.mjs "$WORK/gem" "$IPORT" 300 2> "$WORK/gem.log" &
   PIDS+=($!)

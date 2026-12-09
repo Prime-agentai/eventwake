@@ -19,6 +19,9 @@ Command-line argument handling, found by probing every flag with awkward values.
 - Tests 140 -> 195 (`tests/test_arguments.py`, in-process, so `cli.py` is now covered directly). The
   count-below-one tests hang on 0.1.1 by design of the bug, so a failure count against the old source is
   not quoted here.
+- The optional interop step (`EVENTWAKE_INTEROP=1`) clones `t128n/github-events-mcp`, which now returns HTTP 404.
+  `check.sh` says so in one line instead of a git credential prompt, and the README no longer presents the
+  interop run as repeatable. The CI interop job is `continue-on-error`, so it does not redden main.
 
 ## 0.1.1 (2026-11-27)
 
