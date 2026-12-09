@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import sys
 import tempfile
 import threading
 from pathlib import Path
+from collections.abc import Callable
 from typing import Any
 
 from . import __version__
@@ -48,6 +50,40 @@ timeout = "10m"
 # public_url = "https://your-tunnel.example.com"
 # ttl = "1h"
 '''
+
+
+def _positive_float(raw: str) -> float:
+    try:
+        v = float(raw)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"expected a number of seconds, got {raw!r}") from None
+    if not math.isfinite(v) or v <= 0:
+        raise argparse.ArgumentTypeError(f"must be a finite number above 0, got {raw!r}")
+    return v
+
+
+def _int_at_least(minimum: int) -> Callable[[str], int]:
+    def parse(raw: str) -> int:
+        try:
+            v = int(raw)
+        except ValueError:
+            raise argparse.ArgumentTypeError(f"expected a whole number, got {raw!r}") from None
+        if v < minimum:
+            raise argparse.ArgumentTypeError(f"must be at least {minimum}, got {v}")
+        return v
+    return parse
+
+
+def _port(minimum: int) -> Callable[[str], int]:
+    def parse(raw: str) -> int:
+        try:
+            v = int(raw)
+        except ValueError:
+            raise argparse.ArgumentTypeError(f"expected a port number, got {raw!r}") from None
+        if not minimum <= v <= 65535:
+            raise argparse.ArgumentTypeError(f"must be {minimum}-65535, got {v}")
+        return v
+    return parse
 
 
 def _parse_args_kv(items: list[str]) -> dict[str, Any]:
@@ -185,6 +221,8 @@ def cmd_channel(ns: argparse.Namespace) -> int:
 def cmd_status(ns: argparse.Namespace) -> int:
     cwd = Path.cwd()
     cfg = _config(ns.config, cwd, required=False)
+    if ns.state and not Path(ns.state).is_dir():
+        raise ConfigError(f"--state: {ns.state}: no such directory")
     store = Store(Path(ns.state) if ns.state else cfg.state_dir)
     subs = store.doc.get("subscriptions", {})
     pending = store.pending()
@@ -232,7 +270,10 @@ def cmd_init(ns: argparse.Namespace) -> int:
     if path.exists() and not ns.force:
         print(f"{path} exists; use --force to overwrite", file=sys.stderr)
         return 1
-    path.write_text(TEMPLATE, encoding="utf-8")
+    try:
+        path.write_text(TEMPLATE, encoding="utf-8")
+    except OSError as e:
+        raise ConfigError(f"cannot write {path}: {e.strerror or e}") from None
     print(f"wrote {path}. Try: eventwake run --dry-run --count 1")
     return 0
 
@@ -255,7 +296,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     def common(sp: argparse.ArgumentParser) -> None:
         sp.add_argument("-c", "--config", help="path to eventwake.toml (default: ./eventwake.toml)")
-        sp.add_argument("--timeout", type=float, default=30.0, help="per-request timeout, seconds")
+        sp.add_argument("--timeout", type=_positive_float, default=30.0, help="per-request timeout, seconds")
 
     sp = sub.add_parser("ls", help="list the event types a server offers")
     sp.add_argument("server", help="server name (from eventwake.toml, .mcp.json, ~/.claude.json, Codex) or URL")
@@ -268,17 +309,17 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("event")
     sp.add_argument("-a", "--arg", action="append", metavar="KEY=VALUE", help="subscription argument")
     sp.add_argument("--mode", choices=["auto", "poll", "push", "webhook"], default="auto")
-    sp.add_argument("-n", "--count", type=int, help="exit after this many events")
+    sp.add_argument("-n", "--count", type=_int_at_least(1), help="exit after this many events")
     sp.add_argument("--state", help="keep cursor/dedupe state here (default: a temp dir, start from now)")
     sp.add_argument("--max-age", help="bound replay after a restart, e.g. 10m")
     sp.add_argument("--public-url", help="https URL that reaches the webhook receiver (webhook mode)")
-    sp.add_argument("--listen-port", type=int, default=8787)
+    sp.add_argument("--listen-port", type=_port(1), default=8787)
     common(sp)
     sp.set_defaults(fn=cmd_tail)
 
     sp = sub.add_parser("run", help="run the watches in eventwake.toml and wake their agents")
     sp.add_argument("--dry-run", action="store_true", help="print the prompts instead of running agents")
-    sp.add_argument("-n", "--count", type=int, help="exit after this many events were handled")
+    sp.add_argument("-n", "--count", type=_int_at_least(1), help="exit after this many events were handled")
     common(sp)
     sp.set_defaults(fn=cmd_run)
 
@@ -299,14 +340,14 @@ def build_parser() -> argparse.ArgumentParser:
     sp.set_defaults(fn=cmd_init)
 
     sp = sub.add_parser("dev-server", help="a strict MCP Events server for demos and tests")
-    sp.add_argument("--http", type=int, metavar="PORT", help="serve Streamable HTTP on this port (0 = any)")
-    sp.add_argument("--every", type=float, help="emit a ledger entry and a tick every N seconds")
-    sp.add_argument("--heartbeat-ms", type=int, default=15_000)
-    sp.add_argument("--retention", type=int, default=1000, help="ledger entries kept for replay")
+    sp.add_argument("--http", type=_port(0), metavar="PORT", help="serve Streamable HTTP on this port (0 = any)")
+    sp.add_argument("--every", type=_positive_float, help="emit a ledger entry and a tick every N seconds")
+    sp.add_argument("--heartbeat-ms", type=_int_at_least(1), default=15_000)
+    sp.add_argument("--retention", type=_int_at_least(1), default=1000, help="ledger entries kept for replay")
     sp.add_argument("--insecure-callbacks", action="store_true",
                     help="accept http://127.0.0.1 webhook callbacks (testing only)")
     sp.add_argument("--duplicate", action="store_true", help="deliver every event twice (dedupe test)")
-    sp.add_argument("--control-port", type=int, help="stdio mode: also serve POST /_control here")
+    sp.add_argument("--control-port", type=_port(0), help="stdio mode: also serve POST /_control here")
     sp.set_defaults(fn=cmd_dev_server)
     return p
 

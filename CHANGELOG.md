@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.1.2 (2026-12-09)
+
+Command-line argument handling, found by probing every flag with awkward values.
+
+- `tail -n 0` and `-n -2` (and the same on `run`) waited forever, because no event count satisfies them.
+  `-n/--count` must now be at least 1.
+- Out-of-range ports (`tail --listen-port 70000`, `dev-server --http 99999`, `--control-port -1`) were an
+  `OverflowError` traceback from `bind()`. They are argument errors now; `--http 0` and `--control-port 0`
+  still mean "any free port".
+- `--timeout 0|-5|nan|inf` surfaced urllib's wording ("Operation now in progress", "Timeout value out of
+  range", "Invalid value NaN"). It must be a finite number above 0, on every command.
+- `dev-server --every 0|nan`, `--heartbeat-ms 0` and `--retention 0|-1` were accepted; they are rejected.
+- `init -c <path in a missing directory>` was a `FileNotFoundError` traceback; it is a one-line error (exit 2).
+- `status --state <mistyped directory>` printed "no subscriptions recorded" and exited 0, which reads as a
+  clean result. An explicit `--state` that is not a directory is now an error; the default state directory
+  is still allowed to be absent.
+- Tests 140 -> 195 (`tests/test_arguments.py`, in-process, so `cli.py` is now covered directly). The
+  count-below-one tests hang on 0.1.1 by design of the bug, so a failure count against the old source is
+  not quoted here.
+
 ## 0.1.1 (2026-11-27)
 
 - Fixed: a server entry in someone else's `.mcp.json`, `~/.claude.json` or Codex `config.toml`
