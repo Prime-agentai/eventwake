@@ -66,6 +66,30 @@ class Delivered:
                    dict(raw["occurrence"]), str(raw.get("received_at", "")))
 
 
+def _shape_problem(doc: JsonObj) -> str | None:
+    """Why ``doc`` cannot be used as state, or None. A hand-edited or truncated-then-patched file
+    must be refused with one line, not crash later with a traceback inside a run or status."""
+    if isinstance(doc["seq"], bool) or not isinstance(doc["seq"], int):
+        return "'seq' is not an integer"
+    subs = doc["subscriptions"]
+    if not isinstance(subs, dict):
+        return "'subscriptions' is not an object"
+    for name, rec in subs.items():
+        if not isinstance(rec, dict):
+            return f"subscription {name!r} is not an object"
+    pending = doc["pending"]
+    if not isinstance(pending, list):
+        return "'pending' is not a list"
+    for i, p in enumerate(pending):
+        if not isinstance(p, dict):
+            return f"pending[{i}] is not an object"
+        try:
+            Delivered.from_json(p)
+        except (KeyError, TypeError, ValueError):
+            return f"pending[{i}] lacks a valid key/seq/server/event/occurrence"
+    return None
+
+
 class StateLocked(Exception):
     """Another eventwake process already owns this state directory."""
 
@@ -92,6 +116,9 @@ class Store:
         doc.setdefault("seq", 0)
         doc.setdefault("subscriptions", {})
         doc.setdefault("pending", [])
+        problem = _shape_problem(doc)
+        if problem:
+            raise ValueError(f"{self.path}: damaged state file: {problem}")
         return doc
 
     def _save(self) -> None:

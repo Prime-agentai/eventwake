@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.3 (2026-12-12)
+
+- A `state.json` with the wrong shape is refused with one line (`damaged state file: ...`, exit 2). Found by
+  running `status --state DIR` on hand-edited files: a `subscriptions` entry that was not an object crashed
+  with `AttributeError`, a `pending` entry without `key` crashed with `KeyError` (and would have crashed `run`
+  on start), and a non-integer `seq` only failed on the first accepted event. Nothing is rewritten or dropped:
+  fix or delete the file named in the message.
+
 ## 0.1.2 (2026-12-09)
 
 Command-line argument handling, found by probing every flag with awkward values.
