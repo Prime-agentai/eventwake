@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.1.4 (2026-12-23)
+
+Two more tracebacks, found by running argprobe 0.2.0 against the CLI (it reported nothing on `ls`/`tail`,
+which is why the rest was probed by hand) and then trying paths it cannot reach.
+
+- `tail --state /nonexistent/dir`, or `run` with a `state_dir` under a directory you cannot write to, was a
+  `PermissionError` traceback (exit 1). It is now `cannot use DIR as the state directory: Permission denied`,
+  exit 2.
+- `run -c <a directory>` was an `IsADirectoryError` traceback; it now says the path is a directory. A config that
+  is not UTF-8 text (a binary file, a UTF-16 export) printed Python's codec message; it now says it is not valid
+  UTF-8. Any other unreadable config is `cannot read: <reason>`.
+- Tests 204 -> 208 (`tests/test_state_shape.py`); all four fail on 0.1.3. The two state-directory tests need a
+  non-root user and are skipped as root.
+
 ## 0.1.3 (2026-12-12)
 
 - A `state.json` with the wrong shape is refused with one line (`damaged state file: ...`, exit 2). Found by

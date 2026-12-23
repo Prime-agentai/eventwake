@@ -214,6 +214,12 @@ def load(path: Path | None, cwd: Path) -> Config:
             doc = tomllib.loads(path.read_text(encoding="utf-8"))
         except FileNotFoundError:
             raise ConfigError(f"{path}: not found (create one with `eventwake init`)") from None
+        except IsADirectoryError:
+            raise ConfigError(f"{path}: is a directory; pass the path of an eventwake.toml file") from None
+        except OSError as e:
+            raise ConfigError(f"{path}: cannot read: {e.strerror or e}") from e
+        except UnicodeDecodeError:
+            raise ConfigError(f"{path}: not valid UTF-8 text, so it is not an eventwake.toml") from None
         except tomllib.TOMLDecodeError as e:
             raise ConfigError(f"{path}: {e}") from e
     base = path.parent if path is not None else cwd

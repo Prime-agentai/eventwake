@@ -140,8 +140,11 @@ class Store:
 
     def acquire(self) -> None:
         """Take the exclusive run lock for this directory (one daemon per state dir)."""
-        self.dir.mkdir(parents=True, exist_ok=True)
-        fh = open(self.dir / "run.lock", "a+", encoding="utf-8")
+        try:
+            self.dir.mkdir(parents=True, exist_ok=True)
+            fh = open(self.dir / "run.lock", "a+", encoding="utf-8")
+        except OSError as e:
+            raise ValueError(f"cannot use {self.dir} as the state directory: {e.strerror or e}") from e
         try:
             fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError:
